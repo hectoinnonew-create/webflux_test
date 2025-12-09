@@ -1,0 +1,94 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: webflux-resilience4j-demo
+
+# Resilience4j 설정
+resilience4j:
+  # 서킷브레이커 설정
+  circuitbreaker:
+    configs:
+      default:
+        registerHealthIndicator: true
+        slidingWindowSize: 10                    # 슬라이딩 윈도우 크기
+        minimumNumberOfCalls: 5                   # 최소 호출 횟수
+        permittedNumberOfCallsInHalfOpenState: 3  # Half-Open 상태에서 허용할 호출 수
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        waitDurationInOpenState: 5s               # Open 상태 유지 시간
+        failureRateThreshold: 50                  # 실패율 임계값 (%)
+        eventConsumerBufferSize: 10
+        recordExceptions:
+          - org.springframework.web.client.HttpServerErrorException
+          - java.util.concurrent.TimeoutException
+          - java.io.IOException
+    instances:
+      externalApi:
+        baseConfig: default
+        slidingWindowSize: 20
+        failureRateThreshold: 60
+
+  # 재시도 설정
+  retry:
+    configs:
+      default:
+        maxAttempts: 3                            # 최대 재시도 횟수
+        waitDuration: 1s                          # 재시도 간격
+        enableExponentialBackoff: true            # 지수 백오프 활성화
+        exponentialBackoffMultiplier: 2           # 백오프 배수
+        retryExceptions:
+          - org.springframework.web.client.ResourceAccessException
+          - java.util.concurrent.TimeoutException
+    instances:
+      externalApi:
+        baseConfig: default
+        maxAttempts: 5
+        waitDuration: 500ms
+
+  # Bulkhead (동시성 제한) 설정
+  bulkhead:
+    configs:
+      default:
+        maxConcurrentCalls: 10                    # 최대 동시 호출 수
+        maxWaitDuration: 0ms                      # 대기 시간 (0이면 대기하지 않음)
+    instances:
+      externalApi:
+        baseConfig: default
+        maxConcurrentCalls: 5
+
+  # Thread Pool Bulkhead 설정 (비동기 작업용)
+  thread-pool-bulkhead:
+    configs:
+      default:
+        maxThreadPoolSize: 4
+        coreThreadPoolSize: 2
+        queueCapacity: 2
+        keepAliveDuration: 20ms
+    instances:
+      externalApi:
+        baseConfig: default
+        maxThreadPoolSize: 8
+        coreThreadPoolSize: 4
+
+# Actuator 설정 (모니터링)
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,metrics,circuitbreakers,retries,bulkheads
+  endpoint:
+    health:
+      show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
+    ratelimiters:
+      enabled: true
+
+# 로깅 설정
+logging:
+  level:
+    root: INFO
+    com.example.webflux: DEBUG
+    io.github.resilience4j: DEBUG
